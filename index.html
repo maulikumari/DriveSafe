@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DriveSafe — Fatigue Detection System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap');
+
+  :root {
+    --bg: #050A0E;
+    --panel: #0A1520;
+    --panel2: #0D1B2A;
+    --border: #1A3A5C;
+    --accent: #00D4FF;
+    --accent2: #00FF9C;
+    --warn: #FFB800;
+    --danger: #FF3B3B;
+    --text: #C8E6F5;
+    --muted: #4A7A9B;
+    --safe: #00FF9C;
+    --whatsapp: #25D366;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: 
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app { position: relative; z-index: 1; }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,21,32,0.9);
+    backdrop-filter: blur(10px);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .logo-text {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 22px; font-weight: 700;
+    letter-spacing: 3px; text-transform: uppercase; color: var(--accent);
+  }
+  .logo-sub {
+    font-size: 10px; color: var(--muted);
+    letter-spacing: 2px; text-transform: uppercase;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .header-status { display: flex; align-items: center; gap: 20px; }
+
+  .status-pill {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 20px;
+    border: 1px solid var(--border);
+    font-size: 12px; font-family: 'Share Tech Mono', monospace;
+    letter-spacing: 1px;
+  }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .status-dot.active { background: var(--safe); box-shadow: 0 0 8px var(--safe); animation: pulse 2s infinite; }
+  .status-dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); animation: pulse 1s infinite; }
+  .status-dot.danger { background: var(--danger); box-shadow: 0 0 8px var(--danger); animation: pulse 0.5s infinite; }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  .trip-timer { font-family: 'Share Tech Mono', monospace; font-size: 14px; color: var(--accent); }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    grid-template-rows: auto auto;
+    gap: 16px;
+    padding: 20px 28px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  .camera-panel {
+    grid-column: 1; grid-row: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden; position: relative;
+  }
+  .camera-panel.warn-state { border-color: var(--warn); box-shadow: 0 0 20px rgba(255,184,0,0.2); }
+  .camera-panel.danger-state { border-color: var(--danger); box-shadow: 0 0 30px rgba(255,59,59,0.3); animation: dangerPulse 0.5s infinite; }
+
+  @keyframes dangerPulse {
+    0%,100% { box-shadow: 0 0 30px rgba(255,59,59,0.3); }
+    50% { box-shadow: 0 0 60px rgba(255,59,59,0.6); }
+  }
+
+  .camera-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--border);
+  }
+  .camera-label {
+    font-family: 'Rajdhani', sans-serif; font-size: 13px; font-weight: 600;
+    letter-spacing: 3px; text-transform: uppercase; color: var(--muted);
+  }
+  .camera-badges { display: flex; gap: 8px; }
+  .badge {
+    font-family: 'Share Tech Mono', monospace; font-size: 10px;
+    padding: 3px 8px; border-radius: 4px;
+    border: 1px solid var(--border); color: var(--muted); letter-spacing: 1px;
+  }
+  .badge.live { border-color: var(--danger); color: var(--danger); }
+
+  .camera-viewport {
+    position: relative; background: #020810;
+    aspect-ratio: 16/9;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+
+  #video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: none; }
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); display: none; }
+
+  .camera-placeholder {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 16px; height: 100%; min-height: 280px;
+  }
+  .placeholder-icon {
+    width: 72px; height: 72px; border: 2px solid var(--border); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; color: var(--muted);
+  }
+  .placeholder-text {
+    font-family: 'Rajdhani', sans-serif; font-size: 16px; font-weight: 600;
+    letter-spacing: 2px; color: var(--muted); text-transform: uppercase;
+  }
+
+  .corner { position: absolute; width: 20px; height: 20px; z-index: 10; }
+  .corner.tl { top: 12px; left: 12px; border-top: 2px solid var(--accent); border-left: 2px solid var(--accent); }
+  .corner.tr { top: 12px; right: 12px; border-top: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+  .corner.bl { bottom: 12px; left: 12px; border-bottom: 2px solid var(--accent); border-left: 2px solid var(--accent); }
+  .corner.br { bottom: 12px; right: 12px; border-bottom: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+
+  .scanline {
+    position: absolute; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.4; animation: scan 3s linear infinite;
+    pointer-events: none; z-index: 5; display: none;
+  }
+  @keyframes scan { 0% { top: 0%; } 100% { top: 100%; } }
+
+  .alert-overlay {
+    display: none; position: absolute; inset: 0;
+    background: rgba(255,59,59,0.15); z-index: 20;
+    align-items: center; justify-content: center;
+    flex-direction: column; gap: 8px;
+  }
+  .alert-overlay.visible { display: flex; }
+  .alert-text {
+    font-family: 'Rajdhani', sans-serif; font-size: 36px; font-weight: 700;
+    letter-spacing: 4px; color: var(--danger);
+    text-shadow: 0 0 30px var(--danger); animation: blink 0.5s infinite;
+  }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .metrics-row {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 1px; border-top: 1px solid var(--border); background: var(--border);
+  }
+  .metric-cell { background: var(--panel2); padding: 14px 20px; display: flex; flex-direction: column; gap: 4px; }
+  .metric-label { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+  .metric-value { font-family: 'Rajdhani', sans-serif; font-size: 24px; font-weight: 700; color: var(--accent); line-height: 1; }
+  .metric-value.warn { color: var(--warn); }
+  .metric-value.danger { color: var(--danger); }
+  .metric-value.safe { color: var(--safe); }
+  .metric-sub { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--muted); }
+
+  .gauge-panel {
+    grid-column: 2; grid-row: 1;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; padding: 20px;
+    display: flex; flex-direction: column; gap: 20px;
+  }
+
+  .panel-title {
+    font-family: 'Rajdhani', sans-serif; font-size: 13px; font-weight: 600;
+    letter-spacing: 3px; text-transform: uppercase; color: var(--muted);
+    padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  }
+
+  .gauge-container { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .gauge-svg { overflow: visible; }
+  .gauge-track { fill: none; stroke: var(--border); stroke-width: 12; stroke-linecap: round; }
+  .gauge-fill { fill: none; stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset 0.5s, stroke 0.5s; }
+  .gauge-value-text { font-family: 'Rajdhani', sans-serif; font-size: 42px; font-weight: 700; fill: var(--accent); text-anchor: middle; dominant-baseline: middle; }
+  .gauge-label-text { font-family: 'Share Tech Mono', monospace; font-size: 10px; fill: var(--muted); text-anchor: middle; letter-spacing: 2px; }
+  .gauge-status { font-family: 'Rajdhani', sans-serif; font-size: 16px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; text-align: center; }
+  .gauge-status.safe { color: var(--safe); }
+  .gauge-status.warn { color: var(--warn); }
+  .gauge-status.danger { color: var(--danger); }
+
+  .signals { display: flex; flex-direction: column; gap: 10px; }
+  .signal-row { display: flex; align-items: center; gap: 10px; }
+  .signal-name { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: 1px; width: 70px; flex-shrink: 0; }
+  .signal-bar-bg { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .signal-bar-fill { height: 100%; border-radius: 3px; transition: width 0.4s, background 0.4s; background: var(--accent2); }
+  .signal-val { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--text); width: 32px; text-align: right; }
+
+  /* ── ALERT CHANNEL TOGGLE ── */
+  .channel-section {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .channel-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px; color: var(--muted);
+    letter-spacing: 2px; text-transform: uppercase;
+  }
+
+  .channel-toggle {
+    display: flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 3px;
+  }
+
+  .channel-btn {
+    flex: 1;
+    padding: 8px 6px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+
+  .channel-btn.active-sms {
+    background: var(--accent);
+    color: #050A0E;
+    font-weight: 700;
+  }
+
+  .channel-btn.active-wa {
+    background: var(--whatsapp);
+    color: #050A0E;
+    font-weight: 700;
+  }
+
+  .channel-btn.active-both {
+    background: linear-gradient(90deg, var(--accent), var(--whatsapp));
+    color: #050A0E;
+    font-weight: 700;
+  }
+
+  /* WA sandbox hint */
+  .wa-hint {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--whatsapp);
+    line-height: 1.6;
+    display: none;
+    padding: 8px 10px;
+    border: 1px solid rgba(37,211,102,0.3);
+    border-radius: 6px;
+    background: rgba(37,211,102,0.05);
+  }
+
+  .wa-hint.visible { display: block; }
+
+  /* Twilio Config */
+  .twilio-section {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .twilio-label { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+
+  .twilio-input {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px;
+    color: var(--text); font-family: 'Share Tech Mono', monospace;
+    font-size: 11px; width: 100%; outline: none; transition: border-color 0.2s;
+  }
+  .twilio-input:focus { border-color: var(--accent); }
+  .twilio-input::placeholder { color: var(--muted); opacity: 0.6; }
+  .twilio-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+  /* channel indicator on From/To fields */
+  .field-hint {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--muted);
+    margin-top: -4px;
+    line-height: 1.4;
+  }
+  .field-hint.wa { color: var(--whatsapp); }
+
+  .start-btn {
+    width: 100%; padding: 14px;
+    background: linear-gradient(135deg, var(--accent), #0099CC);
+    border: none; border-radius: 10px;
+    color: #050A0E; font-family: 'Rajdhani', sans-serif;
+    font-size: 15px; font-weight: 700; letter-spacing: 3px;
+    text-transform: uppercase; cursor: pointer; transition: all 0.3s;
+  }
+  .start-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,212,255,0.3); }
+  .start-btn:active { transform: translateY(0); }
+  .start-btn.stop { background: linear-gradient(135deg, #FF3B3B, #CC0000); color: white; }
+  .start-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .bottom-row {
+    grid-column: 1 / -1;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+  }
+
+  .log-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .log-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--border);
+  }
+  .log-entries { height: 220px; overflow-y: auto; padding: 10px; }
+  .log-entries::-webkit-scrollbar { width: 4px; }
+  .log-entries::-webkit-scrollbar-track { background: transparent; }
+  .log-entries::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .log-entry {
+    display: flex; gap: 12px; padding: 8px 10px;
+    border-radius: 6px; margin-bottom: 4px;
+    animation: slideIn 0.3s ease; border-left: 2px solid transparent;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+  .log-entry.info { border-left-color: var(--accent); background: rgba(0,212,255,0.05); }
+  .log-entry.warn { border-left-color: var(--warn); background: rgba(255,184,0,0.05); }
+  .log-entry.danger { border-left-color: var(--danger); background: rgba(255,59,59,0.07); }
+  .log-entry.success { border-left-color: var(--safe); background: rgba(0,255,156,0.05); }
+  .log-entry.whatsapp { border-left-color: var(--whatsapp); background: rgba(37,211,102,0.05); }
+
+  .log-time { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--muted); flex-shrink: 0; margin-top: 1px; }
+  .log-msg { font-size: 12px; color: var(--text); line-height: 1.4; }
+  .log-empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted); font-family: 'Share Tech Mono', monospace; font-size: 11px; letter-spacing: 1px; }
+
+  .report-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .report-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); border-top: 1px solid var(--border); }
+  .report-stat { background: var(--panel2); padding: 16px 20px; }
+  .report-stat-label { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 6px; }
+  .report-stat-value { font-family: 'Rajdhani', sans-serif; font-size: 28px; font-weight: 700; color: var(--accent); line-height: 1; }
+
+  .safety-score-bar { padding: 16px 20px; border-top: 1px solid var(--border); }
+  .score-label { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .score-track { height: 10px; background: var(--border); border-radius: 5px; overflow: hidden; }
+  .score-fill { height: 100%; border-radius: 5px; transition: width 1s, background 1s; background: var(--safe); width: 100%; }
+
+  .clear-btn {
+    margin: 10px 20px 16px; padding: 8px 16px;
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 6px; color: var(--muted);
+    font-family: 'Share Tech Mono', monospace; font-size: 10px;
+    letter-spacing: 2px; cursor: pointer; transition: all 0.2s; text-transform: uppercase;
+  }
+  .clear-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .perclos-chart { padding: 10px 20px 16px; border-top: 1px solid var(--border); }
+  .chart-label { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: 2px; margin-bottom: 8px; }
+  .sparkline-container { height: 50px; position: relative; overflow: hidden; }
+  canvas.sparkline { width: 100%; height: 100%; }
+
+  .toast {
+    position: fixed; top: 80px; right: 20px; z-index: 1000;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .toast-item {
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 16px; max-width: 280px;
+    animation: toastIn 0.3s ease; pointer-events: all;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  .toast-item.danger { border-color: var(--danger); background: rgba(255,59,59,0.12); }
+  .toast-item.success { border-color: var(--safe); }
+  .toast-item.whatsapp { border-color: var(--whatsapp); background: rgba(37,211,102,0.07); }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+  .toast-title { font-family: 'Rajdhani', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+  .toast-body { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--muted); line-height: 1.4; }
+
+  .loading-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(5,10,14,0.9); z-index: 200;
+    align-items: center; justify-content: center; flex-direction: column; gap: 20px;
+  }
+  .loading-overlay.visible { display: flex; }
+  .loader-ring { width: 60px; height: 60px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loader-text { font-family: 'Share Tech Mono', monospace; font-size: 12px; color: var(--accent); letter-spacing: 3px; text-transform: uppercase; }
+
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .gauge-panel { grid-column: 1; grid-row: 2; }
+    .bottom-row { grid-template-columns: 1fr; }
+    .metrics-row { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🛡️</div>
+      <div>
+        <div class="logo-text">DriveSafe</div>
+        <div class="logo-sub">Fatigue Detection System v1.1</div>
+      </div>
+    </div>
+    <div class="header-status">
+      <div class="status-pill">
+        <div class="status-dot" id="systemDot"></div>
+        <span id="systemStatus" style="font-size:11px;color:var(--muted)">OFFLINE</span>
+      </div>
+      <div class="trip-timer" id="tripTimer">00:00:00</div>
+    </div>
+  </header>
+
+  <div class="toast" id="toastContainer"></div>
+
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loader-ring"></div>
+    <div class="loader-text">Loading MediaPipe...</div>
+  </div>
+
+  <div class="main-grid">
+
+    <!-- CAMERA PANEL -->
+    <div class="camera-panel" id="cameraPanel">
+      <div class="camera-header">
+        <div class="camera-label">Driver Camera Feed</div>
+        <div class="camera-badges">
+          <span class="badge" id="fpsLabel">0 FPS</span>
+          <span class="badge live" id="liveLabel" style="display:none">● LIVE</span>
+          <span class="badge" id="mpBadge">MEDIAPIPE</span>
+        </div>
+      </div>
+      <div class="camera-viewport">
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+        <div class="scanline" id="scanline"></div>
+
+        <div class="camera-placeholder" id="placeholder">
+          <div class="placeholder-icon">📷</div>
+          <div class="placeholder-text">Camera Inactive</div>
+          <div style="font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--muted);text-align:center;max-width:200px;line-height:1.6">Configure Twilio below then press START MONITORING</div>
+        </div>
+
+        <video id="video" playsinline muted></video>
+        <canvas id="canvas"></canvas>
+
+        <div class="alert-overlay" id="alertOverlay">
+          <div style="font-size:48px">⚠️</div>
+          <div class="alert-text">FATIGUE DETECTED</div>
+          <div style="font-family:'Share Tech Mono',monospace;font-size:14px;color:var(--danger);letter-spacing:2px">PULL OVER NOW</div>
+        </div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric-cell">
+          <div class="metric-label">EAR Score</div>
+          <div class="metric-value" id="earVal">—</div>
+          <div class="metric-sub">Eye Aspect Ratio</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-label">Blink Rate</div>
+          <div class="metric-value" id="blinkVal">—</div>
+          <div class="metric-sub">per minute</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-label">PERCLOS</div>
+          <div class="metric-value" id="perclosVal">—</div>
+          <div class="metric-sub">60s window</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-label">Head Tilt</div>
+          <div class="metric-value" id="tiltVal">—</div>
+          <div class="metric-sub">degrees</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAUGE PANEL -->
+    <div class="gauge-panel">
+      <div class="panel-title">Fatigue Index</div>
+
+      <div class="gauge-container">
+        <svg class="gauge-svg" viewBox="0 0 200 130" width="220">
+          <path class="gauge-track" d="M 20 110 A 80 80 0 0 1 180 110" />
+          <path class="gauge-fill" id="gaugeFill"
+            d="M 20 110 A 80 80 0 0 1 180 110"
+            stroke="var(--safe)"
+            stroke-dasharray="251"
+            stroke-dashoffset="251" />
+          <text class="gauge-value-text" id="gaugeText" x="100" y="95">0%</text>
+          <text class="gauge-label-text" x="100" y="115">FATIGUE LEVEL</text>
+        </svg>
+        <div class="gauge-status safe" id="gaugeStatus">ALERT</div>
+      </div>
+
+      <div class="signals">
+        <div class="panel-title" style="border:none;padding:0;margin-bottom:4px">Live Signals</div>
+        <div class="signal-row">
+          <div class="signal-name">EYE CLOSE</div>
+          <div class="signal-bar-bg"><div class="signal-bar-fill" id="eyeBar" style="width:0%"></div></div>
+          <div class="signal-val" id="eyeBarVal">0%</div>
+        </div>
+        <div class="signal-row">
+          <div class="signal-name">HEAD NOD</div>
+          <div class="signal-bar-bg"><div class="signal-bar-fill" id="headBar" style="width:0%"></div></div>
+          <div class="signal-val" id="headBarVal">0%</div>
+        </div>
+        <div class="signal-row">
+          <div class="signal-name">BLINK SLOW</div>
+          <div class="signal-bar-bg"><div class="signal-bar-fill" id="blinkBar" style="width:0%"></div></div>
+          <div class="signal-val" id="blinkBarVal">0%</div>
+        </div>
+        <div class="signal-row">
+          <div class="signal-name">PERCLOS</div>
+          <div class="signal-bar-bg"><div class="signal-bar-fill" id="perclosBar" style="width:0%"></div></div>
+          <div class="signal-val" id="perclosBarVal">0%</div>
+        </div>
+      </div>
+
+      <!-- ── ALERT CHANNEL SELECTOR ── -->
+      <div class="channel-section">
+        <div class="channel-label">📡 Alert Channel</div>
+        <div class="channel-toggle">
+          <button class="channel-btn active-sms" id="btnSms" onclick="setChannel('sms')">
+            💬 SMS
+          </button>
+          <button class="channel-btn" id="btnWa" onclick="setChannel('whatsapp')">
+            📱 WhatsApp
+          </button>
+          <button class="channel-btn" id="btnBoth" onclick="setChannel('both')">
+            ⚡ Both
+          </button>
+        </div>
+        <div class="wa-hint" id="waHint">
+          WhatsApp sandbox: send <strong style="color:var(--whatsapp)">"join &lt;keyword&gt;"</strong> to +14155238886 from the recipient's phone first. For production, use an approved WA Business number.
+        </div>
+      </div>
+
+      <!-- Twilio Config -->
+      <div class="twilio-section">
+        <div class="twilio-label" id="twilioSectionLabel">📱 Twilio Credentials</div>
+        <input class="twilio-input" id="twilioSid" placeholder="Account SID (AC...)" />
+        <input class="twilio-input" id="twilioToken" placeholder="Auth Token" type="password" />
+        <div class="twilio-row">
+          <div>
+            <input class="twilio-input" id="twilioFrom" placeholder="From (+1...)" />
+            <div class="field-hint" id="fromHint">Your Twilio number</div>
+          </div>
+          <div>
+            <input class="twilio-input" id="twilioTo" placeholder="To (+91...)" />
+            <div class="field-hint" id="toHint">Recipient number</div>
+          </div>
+        </div>
+        <div style="font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);line-height:1.5" id="twilioNote">
+          Optional — fill to send real alerts to fleet manager with GPS + timestamp
+        </div>
+      </div>
+
+      <button class="start-btn" id="startBtn" onclick="toggleMonitoring()">
+        ▶ START MONITORING
+      </button>
+    </div>
+
+    <!-- BOTTOM ROW -->
+    <div class="bottom-row">
+      <div class="log-panel">
+        <div class="log-header">
+          <div class="panel-title" style="border:none;padding:0">Session Log</div>
+          <button class="clear-btn" onclick="clearLog()">CLEAR</button>
+        </div>
+        <div class="log-entries" id="logEntries">
+          <div class="log-empty">No events yet — start monitoring</div>
+        </div>
+      </div>
+
+      <div class="report-panel">
+        <div class="log-header">
+          <div class="panel-title" style="border:none;padding:0">Trip Safety Report</div>
+          <button class="clear-btn" onclick="resetReport()">RESET</button>
+        </div>
+        <div class="report-stats">
+          <div class="report-stat">
+            <div class="report-stat-label">Total Alerts</div>
+            <div class="report-stat-value danger" id="totalAlerts">0</div>
+          </div>
+          <div class="report-stat">
+            <div class="report-stat-label">Microsleeps</div>
+            <div class="report-stat-value danger" id="totalMicro">0</div>
+          </div>
+          <div class="report-stat">
+            <div class="report-stat-label">Avg EAR</div>
+            <div class="report-stat-value" id="avgEar">—</div>
+          </div>
+          <div class="report-stat">
+            <div class="report-stat-label">Msgs Sent</div>
+            <div class="report-stat-value safe" id="smsSent">0</div>
+          </div>
+        </div>
+
+        <div class="safety-score-bar">
+          <div class="score-label">
+            <span style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:2px">SAFETY SCORE</span>
+            <span style="font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;color:var(--safe)" id="safetyScore">100%</span>
+          </div>
+          <div class="score-track">
+            <div class="score-fill" id="scoreFill" style="width:100%;background:var(--safe)"></div>
+          </div>
+        </div>
+
+        <div class="perclos-chart">
+          <div class="chart-label">PERCLOS HISTORY (last 60s)</div>
+          <div class="sparkline-container">
+            <canvas class="sparkline" id="sparklineCanvas"></canvas>
+          </div>
+        </div>
+
+        <button class="clear-btn" onclick="exportReport()">EXPORT REPORT</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
+<script>
+// ─── STATE ────────────────────────────────────────────────────────────
+let isMonitoring = false;
+let faceMesh = null;
+let cameraUtils = null;
+let tripStart = null;
+let tripInterval = null;
+let frameCount = 0;
+let lastFpsTime = Date.now();
+let fps = 0;
+
+let earHistory = [];
+let perclosWindow = [];
+let blinkCount = 0;
+let blinkMinuteBuffer = [];
+let eyeWasClosed = false;
+let eyeClosedStart = null;
+let lastAlertTime = 0;
+let alertCooldown = 8000;
+
+let totalAlerts = 0;
+let totalMicro = 0;
+let smsSentCount = 0;
+let earSamples = [];
+let perclosHistory = Array(60).fill(0);
+let sparkCanvas, sparkCtx;
+
+// ─── ALERT CHANNEL ────────────────────────────────────────────────────
+let alertChannel = 'sms'; // 'sms' | 'whatsapp' | 'both'
+
+function setChannel(ch) {
+  alertChannel = ch;
+  ['btnSms','btnWa','btnBoth'].forEach(id => {
+    document.getElementById(id).className = 'channel-btn';
+  });
+  if (ch === 'sms') {
+    document.getElementById('btnSms').className = 'channel-btn active-sms';
+  } else if (ch === 'whatsapp') {
+    document.getElementById('btnWa').className = 'channel-btn active-wa';
+  } else {
+    document.getElementById('btnBoth').className = 'channel-btn active-both';
+  }
+
+  const waHint = document.getElementById('waHint');
+  const fromHint = document.getElementById('fromHint');
+  const toHint = document.getElementById('toHint');
+  const note = document.getElementById('twilioNote');
+
+  if (ch === 'sms') {
+    waHint.classList.remove('visible');
+    fromHint.textContent = 'Your Twilio SMS number';
+    fromHint.className = 'field-hint';
+    toHint.textContent = 'Recipient number';
+    toHint.className = 'field-hint';
+    note.textContent = 'Optional — fill to send SMS alerts with GPS + timestamp';
+  } else if (ch === 'whatsapp') {
+    waHint.classList.add('visible');
+    fromHint.textContent = 'Twilio WA number (sandbox or approved)';
+    fromHint.className = 'field-hint wa';
+    toHint.textContent = 'Recipient WA number';
+    toHint.className = 'field-hint wa';
+    note.textContent = 'whatsapp: prefix added automatically to both numbers';
+  } else {
+    waHint.classList.add('visible');
+    fromHint.textContent = 'Twilio number (used for both channels)';
+    fromHint.className = 'field-hint wa';
+    toHint.textContent = 'Recipient number (both SMS + WA)';
+    toHint.className = 'field-hint wa';
+    note.textContent = 'Sends SMS + WhatsApp simultaneously on each alert';
+  }
+}
+
+// ─── EYE LANDMARKS ───────────────────────────────────────────────────
+const RIGHT_EYE = [33,160,158,133,153,144];
+const LEFT_EYE  = [362,385,387,263,373,380];
+
+function eyeAspectRatio(landmarks, indices) {
+  const p = i => landmarks[i];
+  const v1 = dist(p(indices[1]), p(indices[5]));
+  const v2 = dist(p(indices[2]), p(indices[4]));
+  const h  = dist(p(indices[0]), p(indices[3]));
+  if (h === 0) return 0.3;
+  return (v1 + v2) / (2.0 * h);
+}
+
+function dist(a, b) {
+  return Math.sqrt((a.x-b.x)**2 + (a.y-b.y)**2);
+}
+
+function headTiltAngle(landmarks) {
+  const nose = landmarks[1];
+  const chin = landmarks[152];
+  const dx = chin.x - nose.x;
+  const dy = chin.y - nose.y;
+  return Math.abs(Math.atan2(dx, dy) * (180 / Math.PI));
+}
+
+// ─── MEDIAPIPE ────────────────────────────────────────────────────────
+async function initMediaPipe() {
+  document.getElementById('loadingOverlay').classList.add('visible');
+  faceMesh = new FaceMesh({ locateFile: file =>
+    `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+  });
+  faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  faceMesh.onResults(onResults);
+
+  const video = document.getElementById('video');
+  cameraUtils = new Camera(video, {
+    onFrame: async () => {
+      if (faceMesh && isMonitoring) await faceMesh.send({ image: video });
+    },
+    width: 640, height: 480
+  });
+
+  await cameraUtils.start();
+  document.getElementById('loadingOverlay').classList.remove('visible');
+  addLog('System initialized — MediaPipe Face Mesh loaded', 'info');
+  addLog('Camera stream active — ready to monitor', 'success');
+}
+
+function onResults(results) {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const video = document.getElementById('video');
+
+  canvas.width = video.videoWidth || 640;
+  canvas.height = video.videoHeight || 480;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+
+  frameCount++;
+  const now = Date.now();
+  if (now - lastFpsTime > 1000) {
+    fps = Math.round(frameCount * 1000 / (now - lastFpsTime));
+    frameCount = 0; lastFpsTime = now;
+    document.getElementById('fpsLabel').textContent = `${fps} FPS`;
+  }
+
+  if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
+    updateMetrics(null); return;
+  }
+
+  const lm = results.multiFaceLandmarks[0];
+  drawConnectors(ctx, lm, FACEMESH_RIGHT_EYE, { color: '#00D4FF', lineWidth: 1 });
+  drawConnectors(ctx, lm, FACEMESH_LEFT_EYE,  { color: '#00D4FF', lineWidth: 1 });
+  drawConnectors(ctx, lm, FACEMESH_FACE_OVAL, { color: 'rgba(0,212,255,0.2)', lineWidth: 1 });
+
+  const earR = eyeAspectRatio(lm, RIGHT_EYE);
+  const earL = eyeAspectRatio(lm, LEFT_EYE);
+  const ear  = (earR + earL) / 2.0;
+  const tilt = headTiltAngle(lm);
+
+  const eyeClosed = ear < 0.21;
+  perclosWindow.push(eyeClosed ? 1 : 0);
+  if (perclosWindow.length > 1800) perclosWindow.shift();
+  const perclos = perclosWindow.length > 0
+    ? (perclosWindow.filter(x => x).length / perclosWindow.length * 100).toFixed(1)
+    : 0;
+
+  const ts = Date.now();
+  blinkMinuteBuffer = blinkMinuteBuffer.filter(t => ts - t < 60000);
+  if (eyeClosed && !eyeWasClosed) {
+    blinkCount++; blinkMinuteBuffer.push(ts);
+    eyeClosedStart = ts; eyeWasClosed = true;
+  } else if (!eyeClosed) {
+    if (eyeWasClosed && eyeClosedStart) {
+      const closeDur = ts - eyeClosedStart;
+      if (closeDur > 2000) {
+        totalMicro++;
+        document.getElementById('totalMicro').textContent = totalMicro;
+        addLog(`⚠️ Microsleep detected — eyes closed ${(closeDur/1000).toFixed(1)}s`, 'danger');
+        triggerAlert('MICROSLEEP');
+      }
+    }
+    eyeWasClosed = false; eyeClosedStart = null;
+  }
+
+  const blinkRate = blinkMinuteBuffer.length;
+  earSamples.push(ear);
+  if (earSamples.length > 300) earSamples.shift();
+  const avgEar = (earSamples.reduce((a,b)=>a+b,0)/earSamples.length).toFixed(3);
+  document.getElementById('avgEar').textContent = avgEar;
+
+  let fatigueScore = 0;
+  if (ear < 0.21)      fatigueScore += 40;
+  else if (ear < 0.25) fatigueScore += 20;
+  else if (ear < 0.28) fatigueScore += 10;
+  fatigueScore += Math.min(30, parseFloat(perclos) * 1.5);
+  if (blinkRate < 6)       fatigueScore += 20;
+  else if (blinkRate < 10) fatigueScore += 10;
+  if (tilt > 15)      fatigueScore += 10;
+  else if (tilt > 8)  fatigueScore += 5;
+  fatigueScore = Math.min(100, Math.round(fatigueScore));
+
+  const alertNow = ts - lastAlertTime > alertCooldown;
+  if (fatigueScore >= 65 && alertNow) {
+    triggerAlert(fatigueScore >= 80 ? 'HIGH FATIGUE' : 'MODERATE FATIGUE');
+    lastAlertTime = ts;
+  }
+
+  updateMetrics({ ear, blinkRate, perclos, tilt, fatigueScore });
+  updateGauge(fatigueScore);
+  updateSignals({ ear, blinkRate, perclos, tilt });
+  updatePerclosHistory(parseFloat(perclos));
+}
+
+function updateMetrics(data) {
+  if (!data) {
+    ['earVal','blinkVal','perclosVal','tiltVal'].forEach(id => {
+      const el = document.getElementById(id);
+      el.textContent = '?'; el.className = 'metric-value warn';
+    });
+    return;
+  }
+  const { ear, blinkRate, perclos, tilt } = data;
+  const earEl = document.getElementById('earVal');
+  earEl.textContent = ear.toFixed(3);
+  earEl.className = 'metric-value ' + (ear < 0.21 ? 'danger' : ear < 0.25 ? 'warn' : 'safe');
+
+  const blinkEl = document.getElementById('blinkVal');
+  blinkEl.textContent = blinkRate;
+  blinkEl.className = 'metric-value ' + (blinkRate < 6 ? 'danger' : blinkRate < 10 ? 'warn' : '');
+
+  const perclosEl = document.getElementById('perclosVal');
+  perclosEl.textContent = perclos + '%';
+  perclosEl.className = 'metric-value ' + (perclos > 15 ? 'danger' : perclos > 8 ? 'warn' : 'safe');
+
+  const tiltEl = document.getElementById('tiltVal');
+  tiltEl.textContent = tilt.toFixed(1) + '°';
+  tiltEl.className = 'metric-value ' + (tilt > 15 ? 'danger' : tilt > 8 ? 'warn' : '');
+}
+
+function updateGauge(score) {
+  const arc = 251;
+  const fill = arc - (score / 100) * arc;
+  const gf = document.getElementById('gaugeFill');
+  gf.style.strokeDashoffset = fill;
+
+  let color, status, statusClass;
+  if (score < 30) {
+    color = 'var(--safe)'; status = 'ALERT'; statusClass = 'safe';
+    document.getElementById('cameraPanel').className = 'camera-panel';
+    document.getElementById('alertOverlay').classList.remove('visible');
+  } else if (score < 65) {
+    color = 'var(--warn)'; status = 'DROWSY'; statusClass = 'warn';
+    document.getElementById('cameraPanel').className = 'camera-panel warn-state';
+    document.getElementById('alertOverlay').classList.remove('visible');
+  } else {
+    color = 'var(--danger)'; status = 'DANGER'; statusClass = 'danger';
+    document.getElementById('cameraPanel').className = 'camera-panel danger-state';
+    document.getElementById('alertOverlay').classList.add('visible');
+  }
+
+  gf.style.stroke = color;
+  document.getElementById('gaugeText').textContent = score + '%';
+  document.getElementById('gaugeText').style.fill = color;
+  const gs = document.getElementById('gaugeStatus');
+  gs.textContent = status; gs.className = 'gauge-status ' + statusClass;
+  const dot = document.getElementById('systemDot');
+  dot.className = 'status-dot ' + (score >= 65 ? 'danger' : score >= 30 ? 'warn' : 'active');
+
+  const safetyScore = Math.max(0, 100 - score);
+  document.getElementById('safetyScore').textContent = safetyScore + '%';
+  const sf = document.getElementById('scoreFill');
+  sf.style.width = safetyScore + '%';
+  sf.style.background = score < 30 ? 'var(--safe)' : score < 65 ? 'var(--warn)' : 'var(--danger)';
+}
+
+function updateSignals({ ear, blinkRate, perclos, tilt }) {
+  const eyePct = Math.max(0, Math.min(100, ((0.35 - ear) / 0.20) * 100));
+  setBar('eyeBar', 'eyeBarVal', eyePct);
+  const headPct = Math.min(100, (tilt / 20) * 100);
+  setBar('headBar', 'headBarVal', headPct);
+  const blinkPct = blinkRate < 20 ? Math.max(0, ((20 - blinkRate) / 20) * 100) : 0;
+  setBar('blinkBar', 'blinkBarVal', blinkPct);
+  setBar('perclosBar', 'perclosBarVal', Math.min(100, parseFloat(perclos) * 5));
+}
+
+function setBar(barId, valId, pct) {
+  const bar = document.getElementById(barId);
+  const val = document.getElementById(valId);
+  bar.style.width = pct.toFixed(0) + '%';
+  bar.style.background = pct > 70 ? 'var(--danger)' : pct > 40 ? 'var(--warn)' : 'var(--accent2)';
+  val.textContent = pct.toFixed(0) + '%';
+}
+
+// ─── ALERTS ───────────────────────────────────────────────────────────
+function triggerAlert(reason) {
+  totalAlerts++;
+  document.getElementById('totalAlerts').textContent = totalAlerts;
+  playAlarm();
+  if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]);
+  const msg = new SpeechSynthesisUtterance('Warning! Driver fatigue detected. Please pull over immediately.');
+  msg.rate = 1.1; msg.pitch = 1.0;
+  window.speechSynthesis.speak(msg);
+  addLog(`🚨 ALERT: ${reason} — Audio + vibration triggered`, 'danger');
+  showToast(reason, 'FATIGUE ALERT', 'danger');
+  getGPSAndSendAlerts(reason);
+}
+
+function playAlarm() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(660, ctx.currentTime + 0.3);
+    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.6);
+    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+    gain.gain.setValueAtTime(0, ctx.currentTime + 1.0);
+    osc.start(); osc.stop(ctx.currentTime + 1.0);
+  } catch(e) { console.warn('Audio alarm failed:', e); }
+}
+
+async function getGPSAndSendAlerts(reason) {
+  let locationStr = 'GPS unavailable';
+  let lat = null, lng = null;
+  try {
+    const pos = await new Promise((res, rej) =>
+      navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000 })
+    );
+    lat = pos.coords.latitude.toFixed(5);
+    lng = pos.coords.longitude.toFixed(5);
+    locationStr = `${lat}, ${lng}`;
+  } catch(e) { locationStr = 'GPS denied'; }
+
+  const ts  = new Date().toLocaleTimeString();
+  const sid   = document.getElementById('twilioSid').value.trim();
+  const token = document.getElementById('twilioToken').value.trim();
+  const from  = document.getElementById('twilioFrom').value.trim();
+  const to    = document.getElementById('twilioTo').value.trim();
+
+  if (sid && token && from && to) {
+    if (alertChannel === 'sms' || alertChannel === 'both') {
+      await sendTwilioMessage(sid, token, from, to, reason, locationStr, ts, false);
+    }
+    if (alertChannel === 'whatsapp' || alertChannel === 'both') {
+      await sendTwilioMessage(sid, token, from, to, reason, locationStr, ts, true);
+    }
+  } else {
+    addLog(`📍 Location: ${locationStr} | No Twilio credentials configured`, 'warn');
+    showToast(`Location: ${locationStr}\nFill Twilio fields to send alerts`, 'GPS ACQUIRED', 'info');
+  }
+}
+
+async function sendTwilioMessage(sid, token, from, to, reason, location, time, isWhatsApp) {
+  const mapsUrl = location.includes(',') ? `https://maps.google.com/?q=${location.replace(/ /g,'')}` : '';
+  const body = `🚨 DRIVESAFE ALERT\nReason: ${reason}\nTime: ${time}\nLocation: ${location}${mapsUrl ? '\n' + mapsUrl : ''}`;
+
+  const fromAddr = isWhatsApp ? `whatsapp:${from}` : from;
+  const toAddr   = isWhatsApp ? `whatsapp:${to}`   : to;
+  const channel  = isWhatsApp ? 'WhatsApp' : 'SMS';
+
+  try {
+    const resp = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Basic ' + btoa(`${sid}:${token}`),
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams({ From: fromAddr, To: toAddr, Body: body })
+    });
+
+    if (resp.ok) {
+      smsSentCount++;
+      document.getElementById('smsSent').textContent = smsSentCount;
+      const logType = isWhatsApp ? 'whatsapp' : 'success';
+      const icon = isWhatsApp ? '📱' : '💬';
+      addLog(`${icon} ${channel} alert sent to fleet manager — ${location}`, logType);
+      showToast(`${channel} delivered to ${to}`, `${channel.toUpperCase()} SENT`, isWhatsApp ? 'whatsapp' : 'success');
+    } else {
+      const err = await resp.json();
+      addLog(`❌ ${channel} failed: ${err.message}`, 'warn');
+    }
+  } catch(e) {
+    addLog(`❌ ${channel} error: ${e.message}`, 'warn');
+  }
+}
+
+// ─── SPARKLINE ────────────────────────────────────────────────────────
+function updatePerclosHistory(val) {
+  perclosHistory.push(val);
+  if (perclosHistory.length > 60) perclosHistory.shift();
+  drawSparkline();
+}
+
+function drawSparkline() {
+  if (!sparkCtx) return;
+  const c = sparkCanvas;
+  sparkCtx.clearRect(0, 0, c.width, c.height);
+  const max = 30;
+  const w = c.width / perclosHistory.length;
+  sparkCtx.beginPath();
+  perclosHistory.forEach((v, i) => {
+    const x = i * w;
+    const y = c.height - (v / max) * c.height;
+    i === 0 ? sparkCtx.moveTo(x, y) : sparkCtx.lineTo(x, y);
+  });
+  sparkCtx.strokeStyle = 'rgba(0,212,255,0.7)';
+  sparkCtx.lineWidth = 1.5;
+  sparkCtx.stroke();
+  sparkCtx.lineTo(c.width, c.height);
+  sparkCtx.lineTo(0, c.height);
+  sparkCtx.closePath();
+  sparkCtx.fillStyle = 'rgba(0,212,255,0.08)';
+  sparkCtx.fill();
+  const dangerY = c.height - (15 / max) * c.height;
+  sparkCtx.beginPath();
+  sparkCtx.moveTo(0, dangerY);
+  sparkCtx.lineTo(c.width, dangerY);
+  sparkCtx.strokeStyle = 'rgba(255,59,59,0.4)';
+  sparkCtx.lineWidth = 1;
+  sparkCtx.setLineDash([4, 4]);
+  sparkCtx.stroke();
+  sparkCtx.setLineDash([]);
+}
+
+// ─── LOG ──────────────────────────────────────────────────────────────
+let logData = [];
+
+function addLog(msg, type = 'info') {
+  const now = new Date().toLocaleTimeString('en', { hour12: false });
+  logData.push({ msg, type, time: now });
+  const container = document.getElementById('logEntries');
+  const empty = container.querySelector('.log-empty');
+  if (empty) empty.remove();
+  const entry = document.createElement('div');
+  entry.className = `log-entry ${type}`;
+  entry.innerHTML = `<div class="log-time">${now}</div><div class="log-msg">${msg}</div>`;
+  container.appendChild(entry);
+  container.scrollTop = container.scrollHeight;
+}
+
+function clearLog() {
+  logData = [];
+  document.getElementById('logEntries').innerHTML = '<div class="log-empty">Log cleared</div>';
+}
+
+function showToast(body, title, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  t.className = `toast-item ${type}`;
+  t.innerHTML = `<div class="toast-title">${title}</div><div class="toast-body">${body}</div>`;
+  container.appendChild(t);
+  setTimeout(() => t.remove(), 5000);
+}
+
+function startTripTimer() {
+  tripStart = Date.now();
+  tripInterval = setInterval(() => {
+    const elapsed = Date.now() - tripStart;
+    const h = String(Math.floor(elapsed / 3600000)).padStart(2, '0');
+    const m = String(Math.floor((elapsed % 3600000) / 60000)).padStart(2, '0');
+    const s = String(Math.floor((elapsed % 60000) / 1000)).padStart(2, '0');
+    document.getElementById('tripTimer').textContent = `${h}:${m}:${s}`;
+  }, 1000);
+}
+
+async function toggleMonitoring() {
+  const btn = document.getElementById('startBtn');
+  if (!isMonitoring) {
+    btn.disabled = true;
+    btn.textContent = 'INITIALIZING...';
+    try {
+      await initMediaPipe();
+      isMonitoring = true;
+      document.getElementById('video').style.display = 'block';
+      document.getElementById('canvas').style.display = 'block';
+      document.getElementById('placeholder').style.display = 'none';
+      document.getElementById('scanline').style.display = 'block';
+      document.getElementById('liveLabel').style.display = 'inline';
+      document.getElementById('systemStatus').textContent = 'MONITORING';
+      document.getElementById('systemDot').className = 'status-dot active';
+      btn.textContent = '■ STOP MONITORING';
+      btn.className = 'start-btn stop';
+      startTripTimer();
+      addLog('Monitoring started — drive safely!', 'success');
+      const chLabel = alertChannel === 'sms' ? 'SMS' : alertChannel === 'whatsapp' ? 'WhatsApp' : 'SMS + WhatsApp';
+      addLog(`Alert channel: ${chLabel}`, 'info');
+      showToast(`Face detection active\nAlert channel: ${chLabel}`, 'SYSTEM ACTIVE', 'success');
+    } catch(e) {
+      addLog('Error: ' + e.message, 'danger');
+      btn.textContent = '▶ START MONITORING';
+    }
+    btn.disabled = false;
+  } else {
+    isMonitoring = false;
+    if (cameraUtils) cameraUtils.stop();
+    clearInterval(tripInterval);
+    document.getElementById('video').style.display = 'none';
+    document.getElementById('canvas').style.display = 'none';
+    document.getElementById('placeholder').style.display = 'flex';
+    document.getElementById('scanline').style.display = 'none';
+    document.getElementById('liveLabel').style.display = 'none';
+    document.getElementById('systemStatus').textContent = 'OFFLINE';
+    document.getElementById('systemDot').className = 'status-dot';
+    document.getElementById('alertOverlay').classList.remove('visible');
+    document.getElementById('cameraPanel').className = 'camera-panel';
+    btn.textContent = '▶ START MONITORING';
+    btn.className = 'start-btn';
+    addLog('Monitoring stopped', 'info');
+    updateGauge(0);
+    updateMetrics(null);
+  }
+}
+
+function resetReport() {
+  totalAlerts = 0; totalMicro = 0; smsSentCount = 0; earSamples = [];
+  perclosHistory = Array(60).fill(0);
+  document.getElementById('totalAlerts').textContent = '0';
+  document.getElementById('totalMicro').textContent = '0';
+  document.getElementById('smsSent').textContent = '0';
+  document.getElementById('avgEar').textContent = '—';
+  document.getElementById('safetyScore').textContent = '100%';
+  document.getElementById('scoreFill').style.width = '100%';
+  document.getElementById('scoreFill').style.background = 'var(--safe)';
+  drawSparkline();
+}
+
+function exportReport() {
+  const dur = tripStart ? ((Date.now() - tripStart) / 1000).toFixed(0) + 's' : 'N/A';
+  const chLabel = alertChannel === 'sms' ? 'SMS' : alertChannel === 'whatsapp' ? 'WhatsApp' : 'SMS + WhatsApp';
+  const report = [
+    'DRIVESAFE TRIP REPORT',
+    '='.repeat(40),
+    `Date: ${new Date().toLocaleString()}`,
+    `Trip Duration: ${dur}`,
+    `Alert Channel: ${chLabel}`,
+    `Total Alerts: ${totalAlerts}`,
+    `Microsleeps: ${totalMicro}`,
+    `Messages Sent: ${smsSentCount}`,
+    `Avg EAR: ${earSamples.length > 0 ? (earSamples.reduce((a,b)=>a+b,0)/earSamples.length).toFixed(3) : 'N/A'}`,
+    '',
+    'SESSION LOG:',
+    ...logData.map(e => `[${e.time}] [${e.type.toUpperCase()}] ${e.msg}`)
+  ].join('\n');
+
+  const blob = new Blob([report], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `drivesafe_report_${Date.now()}.txt`;
+  a.click();
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  sparkCanvas = document.getElementById('sparklineCanvas');
+  sparkCtx = sparkCanvas.getContext('2d');
+  const resizeSparkline = () => {
+    sparkCanvas.width = sparkCanvas.offsetWidth * window.devicePixelRatio;
+    sparkCanvas.height = sparkCanvas.offsetHeight * window.devicePixelRatio;
+    sparkCtx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    drawSparkline();
+  };
+  setTimeout(resizeSparkline, 100);
+  window.addEventListener('resize', resizeSparkline);
+  drawSparkline();
+});
+</script>
+</body>
+</html>
